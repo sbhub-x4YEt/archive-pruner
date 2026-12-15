@@ -1,0 +1,6 @@
+[project]
+name = "archive-pruner"
+version = "0.2.0"
+description = "Delete old archives by age while keeping the newest few files."
+authors = [{ name = "sbhub-x4YEt" }]
+requires-python = ">=3.10"
