@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -33,16 +34,20 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="print the plan without unlinking anything",
     )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="emit the plan as a single JSON object",
+    )
     return parser
 
 
-def plan_report(directory: Path, older_than, keep: int):
+def plan_report(directory: Path, older_than, keep: int, now=None):
     if keep < 0:
         raise ValueError("--keep must be zero or greater")
     if not directory.is_dir():
         raise NotADirectoryError(f"not a directory: {directory}")
-    _, doomed = split(collect(directory), older_than, keep)
-    return doomed
+    return split(collect(directory), older_than, keep, now=now)
 
 
 def render_text(doomed, freed: int, dry_run: bool) -> str:
@@ -56,12 +61,21 @@ def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     try:
         older_than = parse_age(args.older_than)
-        doomed = plan_report(args.directory, older_than, args.keep)
+        survivors, doomed = plan_report(args.directory, older_than, args.keep)
     except (DurationError, OSError, ValueError) as exc:
         print(f"archive-prune: {exc}", file=sys.stderr)
         return 2
     freed = sum(item.size for item in doomed)
-    print(render_text(doomed, freed, args.dry_run))
+    if args.json:
+        payload = {
+            "dry_run": args.dry_run,
+            "kept": [item.path.name for item in survivors],
+            "removed": [item.path.name for item in doomed],
+            "bytes_freed": freed,
+        }
+        print(json.dumps(payload, indent=2))
+    else:
+        print(render_text(doomed, freed, args.dry_run))
     if not args.dry_run:
         for item in doomed:
             item.path.unlink(missing_ok=True)
